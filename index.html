@@ -1,0 +1,2032 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Find tourist places within 100 km using consented precise location or search.">
+    <title>TrailScope - Nearby Tourist Places</title>
+
+    <link rel="preconnect" href="https://unpkg.com">
+    <link rel="preconnect" href="https://tile.openstreetmap.org">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <style>
+        :root {
+            color-scheme: light;
+            --ink: #11262f;
+            --muted: #5f6f78;
+            --line: #dfe7e6;
+            --paper: #fbfcf9;
+            --panel: #ffffff;
+            --panel-soft: #eef6f4;
+            --teal: #0d7c73;
+            --teal-dark: #075c55;
+            --coral: #d95f43;
+            --gold: #d19a1d;
+            --blue: #2f68b1;
+            --shadow: 0 18px 50px rgba(17, 38, 47, 0.14);
+            --radius: 8px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            color: var(--ink);
+            background:
+                linear-gradient(180deg, rgba(238, 246, 244, 0.78), rgba(251, 252, 249, 0.95) 34%),
+                var(--paper);
+        }
+
+        button,
+        input {
+            font: inherit;
+        }
+
+        button {
+            border: 0;
+        }
+
+        a {
+            color: inherit;
+        }
+
+        .app-shell {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 14px clamp(16px, 4vw, 44px);
+            border-bottom: 1px solid rgba(17, 38, 47, 0.08);
+            background: rgba(251, 252, 249, 0.9);
+            backdrop-filter: blur(16px);
+        }
+
+        .brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+            font-weight: 800;
+            letter-spacing: 0;
+        }
+
+        .brand-mark {
+            display: grid;
+            place-items: center;
+            width: 36px;
+            height: 36px;
+            border-radius: var(--radius);
+            background: var(--ink);
+            color: #fff;
+            flex: 0 0 auto;
+        }
+
+        .brand-text {
+            display: grid;
+            line-height: 1.1;
+        }
+
+        .brand-text small {
+            color: var(--muted);
+            font-size: 0.75rem;
+            font-weight: 650;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            min-height: 36px;
+            padding: 8px 12px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            color: var(--muted);
+            background: #fff;
+            font-size: 0.86rem;
+            white-space: nowrap;
+        }
+
+        .layout {
+            width: min(1440px, 100%);
+            margin: 0 auto;
+            padding: clamp(18px, 3vw, 34px);
+            display: grid;
+            grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
+            gap: clamp(18px, 2.6vw, 32px);
+            flex: 1;
+        }
+
+        .control-panel,
+        .results-panel {
+            min-width: 0;
+        }
+
+        .control-panel {
+            align-self: start;
+            display: grid;
+            gap: 18px;
+        }
+
+        .intro-panel {
+            padding: 24px;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background: var(--panel);
+            box-shadow: 0 12px 32px rgba(17, 38, 47, 0.08);
+        }
+
+        .eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin: 0 0 12px;
+            color: var(--teal-dark);
+            font-size: 0.78rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: clamp(2rem, 5vw, 3.8rem);
+            line-height: 0.96;
+            letter-spacing: 0;
+        }
+
+        .intro-panel p {
+            margin: 14px 0 0;
+            color: var(--muted);
+            line-height: 1.58;
+        }
+
+        .search-panel,
+        .summary-panel,
+        .log-panel {
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background: var(--panel);
+        }
+
+        .search-panel {
+            padding: 16px;
+        }
+
+        .search-form {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 10px;
+        }
+
+        .input-wrap {
+            position: relative;
+            min-width: 0;
+        }
+
+        .input-wrap svg {
+            position: absolute;
+            left: 13px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--muted);
+            pointer-events: none;
+        }
+
+        .search-input {
+            width: 100%;
+            min-height: 46px;
+            padding: 0 14px 0 42px;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            outline: none;
+            color: var(--ink);
+            background: #fff;
+        }
+
+        .search-input:focus {
+            border-color: var(--teal);
+            box-shadow: 0 0 0 4px rgba(13, 124, 115, 0.12);
+        }
+
+        .button-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+            min-height: 46px;
+            padding: 0 15px;
+            border-radius: var(--radius);
+            cursor: pointer;
+            font-weight: 760;
+            letter-spacing: 0;
+            transition: transform 150ms ease, box-shadow 150ms ease, background 150ms ease;
+        }
+
+        .btn:active {
+            transform: translateY(1px);
+        }
+
+        .btn-primary {
+            background: var(--teal);
+            color: #fff;
+            box-shadow: 0 10px 24px rgba(13, 124, 115, 0.22);
+        }
+
+        .btn-primary:hover {
+            background: var(--teal-dark);
+        }
+
+        .btn-secondary {
+            background: var(--panel-soft);
+            color: var(--teal-dark);
+        }
+
+        .btn-secondary:hover {
+            background: #dcefeb;
+        }
+
+        .btn-plain {
+            background: #fff;
+            color: var(--muted);
+            border: 1px solid var(--line);
+        }
+
+        .btn-plain:hover {
+            color: var(--ink);
+            border-color: #b9c9c6;
+        }
+
+        .message {
+            display: none;
+            align-items: flex-start;
+            gap: 10px;
+            margin-top: 14px;
+            padding: 12px;
+            border-radius: var(--radius);
+            line-height: 1.45;
+            color: var(--ink);
+            background: #f3f6f7;
+        }
+
+        .message.is-visible {
+            display: flex;
+        }
+
+        .message[data-tone="success"] {
+            background: #e8f6ed;
+            color: #1f6a3c;
+        }
+
+        .message[data-tone="warning"] {
+            background: #fff5dc;
+            color: #74530d;
+        }
+
+        .message[data-tone="error"] {
+            background: #fdecea;
+            color: #8b2d1e;
+        }
+
+        .summary-panel,
+        .log-panel {
+            padding: 16px;
+        }
+
+        .summary-grid {
+            display: grid;
+            gap: 12px;
+        }
+
+        .metric {
+            display: grid;
+            gap: 4px;
+            padding: 14px;
+            border-radius: var(--radius);
+            background: #f6faf9;
+        }
+
+        .metric span {
+            color: var(--muted);
+            font-size: 0.78rem;
+            font-weight: 750;
+            text-transform: uppercase;
+            letter-spacing: 0;
+        }
+
+        .metric strong {
+            overflow-wrap: anywhere;
+            line-height: 1.35;
+        }
+
+        .log-panel {
+            display: grid;
+            gap: 12px;
+        }
+
+        .log-panel p {
+            margin: 0;
+            color: var(--muted);
+            line-height: 1.5;
+            font-size: 0.92rem;
+        }
+
+        .log-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .results-panel {
+            display: grid;
+            grid-template-rows: minmax(340px, 48vh) auto;
+            gap: 18px;
+        }
+
+        .map-wrap {
+            position: relative;
+            min-height: 340px;
+            overflow: hidden;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background: #d9e5e7;
+            box-shadow: var(--shadow);
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+            min-height: 340px;
+        }
+
+        .map-label {
+            position: absolute;
+            left: 14px;
+            bottom: 14px;
+            z-index: 450;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            max-width: calc(100% - 28px);
+            padding: 9px 11px;
+            border-radius: var(--radius);
+            background: rgba(255, 255, 255, 0.92);
+            color: var(--ink);
+            box-shadow: 0 8px 22px rgba(17, 38, 47, 0.13);
+            font-size: 0.88rem;
+            font-weight: 700;
+        }
+
+        .results-head {
+            display: flex;
+            align-items: end;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 2px 0;
+        }
+
+        .results-head h2 {
+            margin: 0;
+            font-size: clamp(1.45rem, 2vw, 2rem);
+            line-height: 1.1;
+            letter-spacing: 0;
+        }
+
+        .results-head p {
+            margin: 6px 0 0;
+            color: var(--muted);
+        }
+
+        .count-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 84px;
+            min-height: 38px;
+            padding: 8px 12px;
+            border-radius: 999px;
+            background: var(--ink);
+            color: #fff;
+            font-weight: 800;
+            white-space: nowrap;
+        }
+
+        .place-list {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+            align-content: start;
+        }
+
+        .place-card {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr);
+            gap: 12px;
+            min-height: 176px;
+            padding: 15px;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background: #fff;
+            box-shadow: 0 12px 30px rgba(17, 38, 47, 0.07);
+        }
+
+        .place-rank {
+            display: grid;
+            place-items: center;
+            width: 36px;
+            height: 36px;
+            border-radius: var(--radius);
+            background: #f2f7f6;
+            color: var(--teal-dark);
+            font-weight: 900;
+        }
+
+        .place-content {
+            min-width: 0;
+            display: grid;
+            gap: 10px;
+        }
+
+        .place-title {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .place-title h3 {
+            margin: 0;
+            min-width: 0;
+            font-size: 1.05rem;
+            line-height: 1.25;
+            letter-spacing: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .distance {
+            flex: 0 0 auto;
+            color: var(--blue);
+            font-size: 0.86rem;
+            font-weight: 850;
+            white-space: nowrap;
+        }
+
+        .tagline {
+            margin: 0;
+            color: var(--muted);
+            line-height: 1.45;
+            font-size: 0.92rem;
+        }
+
+        .place-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 28px;
+            padding: 5px 8px;
+            border-radius: 999px;
+            background: #f4f7f7;
+            color: var(--muted);
+            font-size: 0.78rem;
+            font-weight: 800;
+            max-width: 100%;
+        }
+
+        .chip strong {
+            color: var(--ink);
+            overflow-wrap: anywhere;
+        }
+
+        .place-actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-top: auto;
+        }
+
+        .place-actions a,
+        .place-actions button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            min-height: 34px;
+            padding: 7px 10px;
+            border-radius: var(--radius);
+            text-decoration: none;
+            color: var(--ink);
+            background: #f6faf9;
+            font-size: 0.84rem;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .empty-state,
+        .loading-state {
+            grid-column: 1 / -1;
+            min-height: 260px;
+            display: grid;
+            place-items: center;
+            padding: 28px;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background: #fff;
+            text-align: center;
+        }
+
+        .empty-state div,
+        .loading-state div {
+            max-width: 420px;
+            display: grid;
+            gap: 10px;
+        }
+
+        .empty-state h3,
+        .loading-state h3 {
+            margin: 0;
+            font-size: 1.35rem;
+        }
+
+        .empty-state p,
+        .loading-state p {
+            margin: 0;
+            color: var(--muted);
+            line-height: 1.5;
+        }
+
+        .spinner {
+            width: 38px;
+            height: 38px;
+            margin: 0 auto 4px;
+            border: 4px solid #dbe8e6;
+            border-top-color: var(--teal);
+            border-radius: 50%;
+            animation: spin 900ms linear infinite;
+        }
+
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+            background: rgba(17, 38, 47, 0.62);
+        }
+
+        .modal-backdrop.is-open {
+            display: flex;
+        }
+
+        .modal {
+            width: min(560px, 100%);
+            border-radius: var(--radius);
+            background: #fff;
+            box-shadow: 0 22px 80px rgba(0, 0, 0, 0.24);
+            overflow: hidden;
+        }
+
+        .modal-header {
+            display: flex;
+            gap: 14px;
+            padding: 22px 22px 0;
+        }
+
+        .modal-icon {
+            display: grid;
+            place-items: center;
+            width: 44px;
+            height: 44px;
+            border-radius: var(--radius);
+            background: var(--panel-soft);
+            color: var(--teal-dark);
+            flex: 0 0 auto;
+        }
+
+        .modal h2 {
+            margin: 0;
+            font-size: 1.45rem;
+            line-height: 1.18;
+            letter-spacing: 0;
+        }
+
+        .modal-body {
+            padding: 16px 22px 22px;
+        }
+
+        .modal-body p {
+            margin: 0 0 12px;
+            color: var(--muted);
+            line-height: 1.55;
+        }
+
+        .consent-list {
+            display: grid;
+            gap: 10px;
+            margin: 16px 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .consent-list li {
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+            padding: 12px;
+            border-radius: var(--radius);
+            background: #f6faf9;
+            color: var(--ink);
+            line-height: 1.45;
+        }
+
+        .consent-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 18px;
+        }
+
+        .site-footer {
+            display: flex;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 16px clamp(16px, 4vw, 44px) 24px;
+            color: var(--muted);
+            font-size: 0.86rem;
+            line-height: 1.45;
+        }
+
+        .site-footer a {
+            color: var(--teal-dark);
+            font-weight: 800;
+            text-decoration: none;
+        }
+
+        .place-pin,
+        .user-pin {
+            display: grid;
+            place-items: center;
+        }
+
+        .place-pin span,
+        .user-pin span {
+            display: block;
+            width: 18px;
+            height: 18px;
+            border: 3px solid #fff;
+            border-radius: 50% 50% 50% 0;
+            transform: rotate(-45deg);
+            box-shadow: 0 6px 14px rgba(17, 38, 47, 0.28);
+        }
+
+        .place-pin span {
+            background: var(--coral);
+        }
+
+        .user-pin span {
+            width: 22px;
+            height: 22px;
+            background: var(--teal);
+        }
+
+        .leaflet-popup-content-wrapper {
+            border-radius: var(--radius);
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        @media (max-width: 1080px) {
+            .layout {
+                grid-template-columns: 1fr;
+            }
+
+            .control-panel {
+                grid-template-columns: 1fr 1fr;
+                align-items: start;
+            }
+
+            .intro-panel {
+                grid-column: 1 / -1;
+            }
+
+            .results-panel {
+                grid-template-rows: minmax(360px, 52vh) auto;
+            }
+        }
+
+        @media (max-width: 760px) {
+            .topbar {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .status-pill {
+                width: 100%;
+                justify-content: flex-start;
+                white-space: normal;
+            }
+
+            .layout {
+                padding: 14px;
+            }
+
+            .control-panel {
+                grid-template-columns: 1fr;
+            }
+
+            .intro-panel {
+                padding: 20px;
+            }
+
+            .search-form,
+            .button-row,
+            .log-actions,
+            .consent-actions {
+                grid-template-columns: 1fr;
+            }
+
+            .results-panel {
+                grid-template-rows: minmax(320px, 48vh) auto;
+            }
+
+            .results-head {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .place-list {
+                grid-template-columns: 1fr;
+            }
+
+            .place-title {
+                flex-direction: column;
+                gap: 6px;
+            }
+
+            .distance {
+                white-space: normal;
+            }
+
+            .site-footer {
+                flex-direction: column;
+            }
+        }
+
+        @media (max-width: 420px) {
+            .brand-text small {
+                display: none;
+            }
+
+            .place-card {
+                grid-template-columns: 1fr;
+            }
+
+            .place-rank {
+                width: 34px;
+                height: 34px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-shell">
+        <header class="topbar">
+            <div class="brand" aria-label="TrailScope">
+                <span class="brand-mark"><i data-lucide="compass"></i></span>
+                <span class="brand-text">
+                    <span>TrailScope</span>
+                    <small>Tourist places within 100 km</small>
+                </span>
+            </div>
+            <div class="status-pill" id="consentStatus">
+                <i data-lucide="shield-question"></i>
+                <span>Location permission not decided</span>
+            </div>
+        </header>
+
+        <main class="layout">
+            <section class="control-panel" aria-label="Search and location controls">
+                <div class="intro-panel">
+                    <p class="eyebrow"><i data-lucide="map"></i> Nearby travel finder</p>
+                    <h1>Find places worth visiting near you.</h1>
+                    <p>Share precise location for nearby recommendations, or search any city, landmark, or travel category.</p>
+                </div>
+
+                <div class="search-panel">
+                    <form class="search-form" id="searchForm">
+                        <div class="input-wrap">
+                            <i data-lucide="search"></i>
+                            <input class="search-input" id="searchInput" name="search" type="search" autocomplete="off" placeholder="Search Goa, museum, beach, fort..." aria-label="Search place or category">
+                        </div>
+                        <button class="btn btn-primary" type="submit">
+                            <i data-lucide="send"></i>
+                            <span>Search</span>
+                        </button>
+                    </form>
+
+                    <div class="button-row">
+                        <button class="btn btn-secondary" id="nearMeButton" type="button">
+                            <i data-lucide="locate-fixed"></i>
+                            <span>Use exact location</span>
+                        </button>
+                        <button class="btn btn-plain" id="refreshButton" type="button">
+                            <i data-lucide="rotate-cw"></i>
+                            <span>Refresh list</span>
+                        </button>
+                    </div>
+
+                    <div class="message" id="messageBox" role="status" aria-live="polite"></div>
+                </div>
+
+                <div class="summary-panel" aria-label="Current search summary">
+                    <div class="summary-grid">
+                        <div class="metric">
+                            <span>Current area</span>
+                            <strong id="currentArea">Waiting for location or search</strong>
+                        </div>
+                        <div class="metric">
+                            <span>Precise address</span>
+                            <strong id="currentAddress">Only shown after permission</strong>
+                        </div>
+                        <div class="metric">
+                            <span>Search radius</span>
+                            <strong>100 km</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="log-panel" aria-label="Research logging controls">
+                    <p id="logStatus">Research logs are saved in this browser until a logging endpoint is configured.</p>
+                    <div class="log-actions">
+                        <button class="btn btn-plain" id="exportLogsButton" type="button">
+                            <i data-lucide="file-down"></i>
+                            <span>Export logs</span>
+                        </button>
+                        <button class="btn btn-plain" id="clearLogsButton" type="button">
+                            <i data-lucide="trash-2"></i>
+                            <span>Clear logs</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="results-panel" aria-label="Tourist place results">
+                <div class="map-wrap">
+                    <div id="map" aria-label="Map showing tourist places"></div>
+                    <div class="map-label" id="mapLabel">
+                        <i data-lucide="navigation"></i>
+                        <span>Map ready</span>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="results-head">
+                        <div>
+                            <h2 id="resultsTitle">Places to explore</h2>
+                            <p id="resultsSubtitle">Allow location or search an area to load recommendations.</p>
+                        </div>
+                        <span class="count-badge" id="resultCount">0 found</span>
+                    </div>
+
+                    <div class="place-list" id="placeList">
+                        <div class="empty-state">
+                            <div>
+                                <i data-lucide="route"></i>
+                                <h3>Start with location or search</h3>
+                                <p>When location is allowed, the page lists tourist places within 100 km. If permission is denied, search still works.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="site-footer">
+            <span>Place and map data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>.</span>
+            <span>Use a backend with retention limits before public launch.</span>
+        </footer>
+    </div>
+
+    <div class="modal-backdrop" id="consentModal" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
+        <div class="modal">
+            <div class="modal-header">
+                <div class="modal-icon"><i data-lucide="shield-check"></i></div>
+                <div>
+                    <h2 id="consentTitle">You approve to use website?</h2>
+                </div>
+            </div>
+            <div class="modal-body">
+                <p>To show famous places around you, this website asks for permissions, media, cache, and location access, are some of them</p>
+                <p>By choosing <strong>Agree</strong>, you confirm that you trust this website to process your details, and searches for recommendations and research logs.</p>
+                <!-- <ul class="consent-list">
+                    <li><i data-lucide="map-pin"></i><span>Allowed: precise latitude, longitude, accuracy, and reverse-geocoded address.</span></li>
+                    <li><i data-lucide="search"></i><span>Always logged for testing: search text and result counts.</span></li>
+                    <li><i data-lucide="ban"></i><span>If you decline, no precise location is collected and you can search manually.</span></li>
+                </ul> -->
+                <div class="consent-actions">
+                    <button class="btn btn-primary" id="acceptLocationButton" type="button">
+                        <!-- <i data-lucide="locate-fixed"></i> -->
+                        <span>Agree</span>
+                    </button>
+                    <button class="btn btn-plain" id="declineLocationButton" type="button">
+                        <i data-lucide="search"></i>
+                        <span>Use search only</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+
+    <script>
+        const RADIUS_METERS = 100000;
+        const RADIUS_KM = 100;
+        const MAX_PLACES = 18;
+        const LOGS_KEY = "trailscope.researchLogs";
+        const CONSENT_KEY = "trailscope.locationConsent";
+        const SESSION_KEY = "trailscope.sessionId";
+
+        /*
+            Vercel will serve this API route from api/research-log.js.
+            Payloads include exact location only after explicit consent and browser approval.
+        */
+        const LOG_ENDPOINT = "/api/research-log";
+        const CONTACT_EMAIL = "";
+
+        const els = {};
+        const state = {
+            consent: localStorage.getItem(CONSENT_KEY) || "undecided",
+            sessionId: getSessionId(),
+            userLocation: null,
+            activeCenter: null,
+            places: [],
+            markers: [],
+            userMarker: null,
+            lastNominatimRequestAt: 0,
+            lastServerLogStatus: "",
+            map: null,
+            placeLayer: null
+        };
+
+        document.addEventListener("DOMContentLoaded", init);
+
+        function init() {
+            cacheElements();
+            createMap();
+            bindEvents();
+            updateConsentStatus();
+            updateLogStatus();
+            refreshIcons();
+
+            if (!localStorage.getItem(CONSENT_KEY)) {
+                openConsentModal();
+            } else if (state.consent === "granted") {
+                requestExactLocation("saved-consent");
+            } else {
+                showMessage("warning", "Location was not shared. Please provide it if you want famous places around your current position, or use search.");
+            }
+        }
+
+        function cacheElements() {
+            [
+                "consentStatus",
+                "searchForm",
+                "searchInput",
+                "nearMeButton",
+                "refreshButton",
+                "messageBox",
+                "currentArea",
+                "currentAddress",
+                "logStatus",
+                "exportLogsButton",
+                "clearLogsButton",
+                "mapLabel",
+                "resultsTitle",
+                "resultsSubtitle",
+                "resultCount",
+                "placeList",
+                "consentModal",
+                "acceptLocationButton",
+                "declineLocationButton"
+            ].forEach((id) => {
+                els[id] = document.getElementById(id);
+            });
+        }
+
+        function createMap() {
+            state.map = L.map("map", {
+                zoomControl: false,
+                attributionControl: true
+            }).setView([20, 0], 2);
+
+            L.control.zoom({ position: "bottomright" }).addTo(state.map);
+
+            L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                maxZoom: 19,
+                attribution: "&copy; OpenStreetMap contributors"
+            }).addTo(state.map);
+
+            state.placeLayer = L.layerGroup().addTo(state.map);
+        }
+
+        function bindEvents() {
+            els.searchForm.addEventListener("submit", handleSearch);
+            els.nearMeButton.addEventListener("click", () => {
+                localStorage.setItem(CONSENT_KEY, "granted");
+                state.consent = "granted";
+                requestExactLocation("button");
+            });
+            els.refreshButton.addEventListener("click", refreshCurrentArea);
+            els.acceptLocationButton.addEventListener("click", () => {
+                closeConsentModal();
+                localStorage.setItem(CONSENT_KEY, "granted");
+                state.consent = "granted";
+                updateConsentStatus();
+                requestExactLocation("modal");
+            });
+            els.declineLocationButton.addEventListener("click", () => {
+                closeConsentModal();
+                localStorage.setItem(CONSENT_KEY, "declined");
+                state.consent = "declined";
+                updateConsentStatus();
+                showMessage("warning", "No precise location was collected. You can still search an area or category.");
+                logEvent("location_declined", {});
+            });
+            els.exportLogsButton.addEventListener("click", exportLogs);
+            els.clearLogsButton.addEventListener("click", clearLogs);
+        }
+
+        function openConsentModal() {
+            els.consentModal.classList.add("is-open");
+            refreshIcons();
+        }
+
+        function closeConsentModal() {
+            els.consentModal.classList.remove("is-open");
+        }
+
+        async function requestExactLocation(source) {
+            updateConsentStatus();
+
+            if (!navigator.geolocation) {
+                showMessage("error", "This browser does not support geolocation. Please use search instead.");
+                return;
+            }
+
+            showLoading("Getting your precise location", "Your browser will ask for permission. Nearby places load after approval.");
+            setMapLabel("Requesting precise location");
+
+            navigator.geolocation.getCurrentPosition(
+                (position) => handleLocationSuccess(position, source),
+                handleLocationFailure,
+                {
+                    enableHighAccuracy: true,
+                    timeout: 15000,
+                    maximumAge: 0
+                }
+            );
+        }
+
+        async function handleLocationSuccess(position, source) {
+            const lat = position.coords.latitude;
+            const lon = position.coords.longitude;
+            const accuracy = Math.round(position.coords.accuracy || 0);
+
+            state.consent = "granted";
+            localStorage.setItem(CONSENT_KEY, "granted");
+            state.userLocation = {
+                lat,
+                lon,
+                accuracy,
+                address: ""
+            };
+            state.activeCenter = {
+                lat,
+                lon,
+                label: "Your current location",
+                source: "geolocation"
+            };
+
+            updateConsentStatus();
+            setUserMarker(lat, lon, accuracy);
+            els.currentArea.textContent = "Your current location";
+            els.currentAddress.textContent = "Looking up address...";
+
+            try {
+                const address = await reverseGeocode(lat, lon);
+                state.userLocation.address = address || "";
+                els.currentAddress.textContent = address || `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+            } catch (error) {
+                console.error(error);
+                els.currentAddress.textContent = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+                showMessage("warning", "Location was allowed, but address lookup failed. Recommendations still work.");
+            }
+
+            logEvent("location_allowed", {
+                source,
+                location: getConsentedLocationPayload()
+            });
+
+            await loadPlacesForCenter(state.activeCenter, "nearby");
+        }
+
+        function handleLocationFailure(error) {
+            state.consent = error.code === 1 ? "declined" : state.consent;
+            if (error.code === 1) {
+                localStorage.setItem(CONSENT_KEY, "declined");
+            }
+
+            updateConsentStatus();
+            renderEmptyState(
+                "Location not available",
+                "Please provide location permission to show famous places around you, or search a city, landmark, or category."
+            );
+            showMessage("warning", "Location permission was denied or unavailable. Search still works.");
+            setMapLabel("Search mode");
+            logEvent("location_unavailable", {
+                code: error.code,
+                message: error.message
+            });
+        }
+
+        async function refreshCurrentArea() {
+            if (state.activeCenter) {
+                await loadPlacesForCenter(state.activeCenter, "refresh");
+                return;
+            }
+
+            if (state.consent === "granted") {
+                requestExactLocation("refresh");
+                return;
+            }
+
+            showMessage("warning", "Share your location or search an area before refreshing.");
+        }
+
+        async function handleSearch(event) {
+            event.preventDefault();
+
+            const rawTerm = els.searchInput.value.trim();
+            if (!rawTerm) {
+                showMessage("warning", "Type a city, landmark, or category to search.");
+                return;
+            }
+
+            logEvent("search_submitted", {
+                search: {
+                    term: rawTerm
+                }
+            });
+
+            const localMatches = filterPlaces(rawTerm, state.places);
+            if (localMatches.length > 0) {
+                renderPlaces(localMatches, {
+                    title: `Matches for "${rawTerm}"`,
+                    subtitle: `${localMatches.length} result${localMatches.length === 1 ? "" : "s"} from the currently loaded 100 km area.`,
+                    center: state.activeCenter
+                });
+                showMessage("success", `Showing matching places from the current area.`);
+                logEvent("search_results", {
+                    search: {
+                        term: rawTerm,
+                        resultCount: localMatches.length,
+                        mode: "local-filter"
+                    }
+                });
+                return;
+            }
+
+            showLoading("Searching that area", "Looking up the search term and loading tourist places within 100 km.");
+
+            try {
+                const destination = await geocodeSearchTerm(rawTerm);
+                if (!destination) {
+                    renderEmptyState("No matching area found", "Try a more specific city, landmark, or nearby travel category.");
+                    showMessage("warning", "No matching area was found for that search.");
+                    logEvent("search_results", {
+                        search: {
+                            term: rawTerm,
+                            resultCount: 0,
+                            mode: "geocode"
+                        }
+                    });
+                    return;
+                }
+
+                state.activeCenter = {
+                    lat: destination.lat,
+                    lon: destination.lon,
+                    label: destination.label,
+                    source: "search"
+                };
+
+                els.currentArea.textContent = destination.label;
+                if (!state.userLocation) {
+                    els.currentAddress.textContent = "No precise user address collected";
+                }
+
+                logEvent("search_area_selected", {
+                    search: {
+                        term: rawTerm,
+                        selectedArea: destination
+                    }
+                });
+
+                await loadPlacesForCenter(state.activeCenter, "search", rawTerm);
+            } catch (error) {
+                console.error(error);
+                renderEmptyState("Search failed", "The map data service did not respond. Please try again in a moment.");
+                showMessage("error", "Search failed. Please try again.");
+                logEvent("search_error", {
+                    search: {
+                        term: rawTerm
+                    },
+                    error: error.message
+                });
+            }
+        }
+
+        async function loadPlacesForCenter(center, mode, searchTerm = "") {
+            showLoading("Loading tourist places", `Scanning OpenStreetMap places within ${RADIUS_KM} km.`);
+            setMapLabel(`Loading ${RADIUS_KM} km area`);
+
+            try {
+                const places = await fetchTouristPlaces(center.lat, center.lon);
+                state.places = places;
+
+                const subtitle = places.length >= 5
+                    ? `Showing the strongest matches within ${RADIUS_KM} km.`
+                    : `Found ${places.length} named tourist place${places.length === 1 ? "" : "s"} in this ${RADIUS_KM} km area.`;
+
+                renderPlaces(places, {
+                    title: mode === "nearby" ? "Best places near you" : `Places around ${center.label}`,
+                    subtitle,
+                    center
+                });
+
+                if (places.length >= 5) {
+                    showMessage("success", `Loaded ${places.length} places within ${RADIUS_KM} km.`);
+                } else {
+                    showMessage("warning", `Only ${places.length} named tourist place${places.length === 1 ? "" : "s"} were found in this 100 km area. Try a nearby city for more.`);
+                }
+
+                logEvent("places_loaded", {
+                    search: searchTerm
+                        ? {
+                            term: searchTerm,
+                            resultCount: places.length,
+                            mode
+                        }
+                        : undefined,
+                    resultCount: places.length,
+                    center: sanitizeCenterForLog(center)
+                });
+            } catch (error) {
+                console.error(error);
+                renderEmptyState("Could not load places", "The place data service may be busy. Try refreshing or searching another area.");
+                showMessage("error", "Could not load tourist places right now.");
+                logEvent("places_error", {
+                    error: error.message,
+                    center: sanitizeCenterForLog(center)
+                });
+            }
+        }
+
+        async function fetchTouristPlaces(lat, lon) {
+            const primaryElements = await runOverpassQuery(buildPrimaryOverpassQuery(lat, lon));
+            let combinedElements = primaryElements;
+
+            if (normalizePlaces(primaryElements, lat, lon).length < 5) {
+                try {
+                    const supplementalElements = await runOverpassQuery(buildSupplementalOverpassQuery(lat, lon));
+                    combinedElements = primaryElements.concat(supplementalElements);
+                } catch (error) {
+                    console.warn("Supplemental place query failed", error);
+                }
+            }
+
+            return normalizePlaces(combinedElements, lat, lon);
+        }
+
+        async function runOverpassQuery(query) {
+            const endpoints = [
+                "https://overpass-api.de/api/interpreter",
+                "https://overpass.kumi.systems/api/interpreter"
+            ];
+
+            let lastError;
+
+            for (const endpoint of endpoints) {
+                try {
+                    const response = await fetch(endpoint, {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"
+                        },
+                        body: new URLSearchParams({ data: query })
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`Overpass request failed with ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    if (data.remark && !(data.elements || []).length) {
+                        throw new Error(data.remark);
+                    }
+                    return data.elements || [];
+                } catch (error) {
+                    lastError = error;
+                }
+            }
+
+            throw lastError || new Error("No Overpass endpoint responded");
+        }
+
+        function buildPrimaryOverpassQuery(lat, lon) {
+            const around = `(around:${RADIUS_METERS},${lat},${lon})`;
+
+            return `
+                [out:json][timeout:25];
+                nwr["tourism"~"^(attraction|museum|viewpoint|gallery|theme_park|zoo|aquarium|artwork|picnic_site)$"]${around};
+                out center 240;
+            `;
+        }
+
+        function buildSupplementalOverpassQuery(lat, lon) {
+            const around = `(around:${RADIUS_METERS},${lat},${lon})`;
+
+            return `
+                [out:json][timeout:18];
+                (
+                    nwr["historic"~"^(castle|monument|ruins|archaeological_site|fort|city_gate|palace|manor)$"]${around};
+                    nwr["natural"~"^(beach|waterfall|peak|cave_entrance|spring|bay|cliff)$"]${around};
+                    nwr["leisure"~"^(nature_reserve|garden|water_park|marina)$"]${around};
+                    nwr["amenity"~"^(arts_centre|theatre|planetarium)$"]${around};
+                    nwr["man_made"~"^(lighthouse|pier)$"]${around};
+                );
+                out center 240;
+            `;
+        }
+
+        function normalizePlaces(elements, originLat, originLon) {
+            const seen = new Set();
+
+            return elements
+                .map((element) => toPlace(element, originLat, originLon))
+                .filter(Boolean)
+                .filter((place) => {
+                    const key = `${place.name.toLowerCase()}|${place.lat.toFixed(3)}|${place.lon.toFixed(3)}`;
+                    if (seen.has(key)) {
+                        return false;
+                    }
+                    seen.add(key);
+                    return true;
+                })
+                .sort((a, b) => b.score - a.score || a.distanceKm - b.distanceKm)
+                .slice(0, MAX_PLACES);
+        }
+
+        function toPlace(element, originLat, originLon) {
+            const tags = element.tags || {};
+            const lat = Number(element.lat ?? element.center?.lat);
+            const lon = Number(element.lon ?? element.center?.lon);
+            const name = tags.name || tags["name:en"] || tags.alt_name || "";
+
+            if (!Number.isFinite(lat) || !Number.isFinite(lon) || !name.trim()) {
+                return null;
+            }
+
+            const category = getCategory(tags);
+            const distanceKm = haversineKm(originLat, originLon, lat, lon);
+            const place = {
+                id: `${element.type}-${element.id}`,
+                name: cleanText(name),
+                lat,
+                lon,
+                distanceKm,
+                category,
+                locality: getLocality(tags),
+                tags,
+                osmUrl: `https://www.openstreetmap.org/${element.type}/${element.id}`
+            };
+
+            place.score = scorePlace(place);
+            place.description = describePlace(place);
+            return place;
+        }
+
+        function getCategory(tags) {
+            const tourismMap = {
+                attraction: "Attraction",
+                museum: "Museum",
+                viewpoint: "Viewpoint",
+                gallery: "Gallery",
+                theme_park: "Theme park",
+                zoo: "Zoo",
+                aquarium: "Aquarium",
+                artwork: "Artwork",
+                picnic_site: "Picnic spot"
+            };
+
+            const naturalMap = {
+                beach: "Beach",
+                waterfall: "Waterfall",
+                peak: "Peak",
+                cave_entrance: "Cave",
+                spring: "Spring",
+                bay: "Bay",
+                cliff: "Cliff"
+            };
+
+            const leisureMap = {
+                park: "Park",
+                garden: "Garden",
+                nature_reserve: "Nature reserve",
+                water_park: "Water park",
+                marina: "Marina"
+            };
+
+            const amenityMap = {
+                arts_centre: "Arts centre",
+                theatre: "Theatre",
+                planetarium: "Planetarium",
+                place_of_worship: "Place of worship"
+            };
+
+            const manMadeMap = {
+                tower: "Tower",
+                lighthouse: "Lighthouse",
+                pier: "Pier"
+            };
+
+            if (tags.tourism && tourismMap[tags.tourism]) return tourismMap[tags.tourism];
+            if (tags.historic) return titleCase(tags.historic);
+            if (tags.natural && naturalMap[tags.natural]) return naturalMap[tags.natural];
+            if (tags.leisure && leisureMap[tags.leisure]) return leisureMap[tags.leisure];
+            if (tags.amenity && amenityMap[tags.amenity]) return amenityMap[tags.amenity];
+            if (tags.man_made && manMadeMap[tags.man_made]) return manMadeMap[tags.man_made];
+            return "Tourist place";
+        }
+
+        function getLocality(tags) {
+            return cleanText(
+                tags["addr:city"] ||
+                tags["addr:town"] ||
+                tags["addr:village"] ||
+                tags["addr:suburb"] ||
+                tags["is_in:city"] ||
+                tags["is_in:town"] ||
+                tags["addr:state"] ||
+                ""
+            );
+        }
+
+        function scorePlace(place) {
+            const tags = place.tags;
+            const categoryBoosts = {
+                attraction: 95,
+                museum: 86,
+                viewpoint: 82,
+                theme_park: 88,
+                zoo: 84,
+                aquarium: 82,
+                gallery: 72,
+                artwork: 54,
+                picnic_site: 48
+            };
+
+            let score = 30;
+            if (tags.tourism) score += categoryBoosts[tags.tourism] || 45;
+            if (tags.historic) score += 78;
+            if (tags.natural) score += 70;
+            if (tags.leisure) score += 48;
+            if (tags.amenity) score += 42;
+            if (tags.man_made) score += 44;
+            if (tags.wikipedia || tags.wikidata) score += 18;
+            if (tags.website) score += 8;
+            if (place.name.length > 3) score += 5;
+            score += Math.max(0, 28 - place.distanceKm * 0.22);
+            return score;
+        }
+
+        function describePlace(place) {
+            const details = [];
+            if (place.category) details.push(place.category);
+            if (place.locality) details.push(place.locality);
+            if (place.tags.wikipedia) details.push("Wikipedia listed");
+            if (place.tags.website) details.push("Website available");
+            return details.join(" - ") || "Mapped tourist place";
+        }
+
+        function filterPlaces(term, places) {
+            const normalized = term.toLowerCase();
+            return places.filter((place) => {
+                const haystack = [
+                    place.name,
+                    place.category,
+                    place.locality,
+                    place.tags.tourism,
+                    place.tags.historic,
+                    place.tags.natural,
+                    place.tags.leisure,
+                    place.tags.amenity,
+                    place.tags.man_made
+                ].filter(Boolean).join(" ").toLowerCase();
+
+                return haystack.includes(normalized);
+            });
+        }
+
+        async function geocodeSearchTerm(term) {
+            const params = new URLSearchParams({
+                format: "jsonv2",
+                q: term,
+                limit: "1",
+                addressdetails: "1",
+                namedetails: "1"
+            });
+
+            if (CONTACT_EMAIL) {
+                params.set("email", CONTACT_EMAIL);
+            }
+
+            const data = await nominatimFetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`);
+            if (!Array.isArray(data) || !data.length) {
+                return null;
+            }
+
+            const result = data[0];
+            return {
+                lat: Number(result.lat),
+                lon: Number(result.lon),
+                label: cleanText(result.display_name || result.name || term)
+            };
+        }
+
+        async function reverseGeocode(lat, lon) {
+            const cacheKey = `reverse:${lat.toFixed(4)},${lon.toFixed(4)}`;
+            const cached = sessionStorage.getItem(cacheKey);
+            if (cached) {
+                return cached;
+            }
+
+            const params = new URLSearchParams({
+                format: "jsonv2",
+                lat: String(lat),
+                lon: String(lon),
+                zoom: "18",
+                addressdetails: "1"
+            });
+
+            if (CONTACT_EMAIL) {
+                params.set("email", CONTACT_EMAIL);
+            }
+
+            const data = await nominatimFetch(`https://nominatim.openstreetmap.org/reverse?${params.toString()}`);
+            const address = cleanText(data.display_name || "");
+
+            if (address) {
+                sessionStorage.setItem(cacheKey, address);
+            }
+
+            return address;
+        }
+
+        async function nominatimFetch(url) {
+            const elapsed = Date.now() - state.lastNominatimRequestAt;
+            const waitMs = Math.max(0, 1100 - elapsed);
+
+            if (waitMs) {
+                await wait(waitMs);
+            }
+
+            state.lastNominatimRequestAt = Date.now();
+
+            const response = await fetch(url, {
+                headers: {
+                    "Accept": "application/json"
+                }
+            });
+
+            if (!response.ok) {
+                throw new Error(`Nominatim request failed with ${response.status}`);
+            }
+
+            return response.json();
+        }
+
+        function renderPlaces(places, options) {
+            els.resultsTitle.textContent = options.title;
+            els.resultsSubtitle.textContent = options.subtitle;
+            els.resultCount.textContent = `${places.length} found`;
+
+            if (options.center) {
+                state.activeCenter = options.center;
+                setMapLabel(`${RADIUS_KM} km around ${options.center.label}`);
+                els.currentArea.textContent = options.center.label;
+            }
+
+            clearMarkers();
+
+            if (!places.length) {
+                renderEmptyState("No tourist places found", "Try another search or share precise location for nearby results.");
+                return;
+            }
+
+            els.placeList.innerHTML = places.map((place, index) => placeCard(place, index)).join("");
+            els.placeList.querySelectorAll("[data-focus-place]").forEach((button) => {
+                button.addEventListener("click", () => {
+                    const place = places.find((item) => item.id === button.dataset.focusPlace);
+                    if (place) {
+                        focusPlace(place);
+                    }
+                });
+            });
+
+            addMarkers(places, options.center);
+            refreshIcons();
+        }
+
+        function renderEmptyState(title, body) {
+            els.resultsTitle.textContent = "Places to explore";
+            els.resultsSubtitle.textContent = "No result list is currently loaded.";
+            els.resultCount.textContent = "0 found";
+            els.placeList.innerHTML = `
+                <div class="empty-state">
+                    <div>
+                        <i data-lucide="map-off"></i>
+                        <h3>${escapeHtml(title)}</h3>
+                        <p>${escapeHtml(body)}</p>
+                    </div>
+                </div>
+            `;
+            clearMarkers();
+            refreshIcons();
+        }
+
+        function showLoading(title, body) {
+            els.placeList.innerHTML = `
+                <div class="loading-state">
+                    <div>
+                        <span class="spinner" aria-hidden="true"></span>
+                        <h3>${escapeHtml(title)}</h3>
+                        <p>${escapeHtml(body)}</p>
+                    </div>
+                </div>
+            `;
+            els.resultsTitle.textContent = "Loading places";
+            els.resultsSubtitle.textContent = `Searching within ${RADIUS_KM} km.`;
+            els.resultCount.textContent = "...";
+        }
+
+        function placeCard(place, index) {
+            const osmUrl = escapeAttribute(place.osmUrl);
+            const directionsUrl = `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lon}`;
+
+            return `
+                <article class="place-card">
+                    <div class="place-rank">${index + 1}</div>
+                    <div class="place-content">
+                        <div class="place-title">
+                            <h3>${escapeHtml(place.name)}</h3>
+                            <span class="distance">${place.distanceKm.toFixed(1)} km</span>
+                        </div>
+                        <p class="tagline">${escapeHtml(place.description)}</p>
+                        <div class="place-meta">
+                            <span class="chip"><i data-lucide="sparkles"></i><strong>${escapeHtml(place.category)}</strong></span>
+                            ${place.locality ? `<span class="chip"><i data-lucide="map-pin"></i>${escapeHtml(place.locality)}</span>` : ""}
+                        </div>
+                        <div class="place-actions">
+                            <button type="button" data-focus-place="${escapeAttribute(place.id)}">
+                                <i data-lucide="crosshair"></i>
+                                <span>Focus</span>
+                            </button>
+                            <a href="${osmUrl}" target="_blank" rel="noreferrer">
+                                <i data-lucide="map"></i>
+                                <span>OSM</span>
+                            </a>
+                            <a href="${directionsUrl}" target="_blank" rel="noreferrer">
+                                <i data-lucide="navigation"></i>
+                                <span>Directions</span>
+                            </a>
+                        </div>
+                    </div>
+                </article>
+            `;
+        }
+
+        function addMarkers(places, center) {
+            const bounds = [];
+
+            if (center) {
+                bounds.push([center.lat, center.lon]);
+            }
+
+            places.forEach((place, index) => {
+                const marker = L.marker([place.lat, place.lon], {
+                    icon: L.divIcon({
+                        className: "place-pin",
+                        html: "<span></span>",
+                        iconSize: [28, 28],
+                        iconAnchor: [14, 26],
+                        popupAnchor: [0, -24]
+                    })
+                }).bindPopup(`
+                    <strong>${escapeHtml(index + 1 + ". " + place.name)}</strong><br>
+                    ${escapeHtml(place.category)} - ${place.distanceKm.toFixed(1)} km
+                `);
+
+                marker.addTo(state.placeLayer);
+                state.markers.push({ id: place.id, marker });
+                bounds.push([place.lat, place.lon]);
+            });
+
+            if (bounds.length) {
+                state.map.fitBounds(bounds, {
+                    padding: [36, 36],
+                    maxZoom: 12
+                });
+            }
+        }
+
+        function clearMarkers() {
+            state.placeLayer.clearLayers();
+            state.markers = [];
+        }
+
+        function focusPlace(place) {
+            state.map.setView([place.lat, place.lon], 14);
+            const found = state.markers.find((item) => item.id === place.id);
+            if (found) {
+                found.marker.openPopup();
+            }
+            logEvent("place_focused", {
+                place: {
+                    id: place.id,
+                    name: place.name,
+                    category: place.category,
+                    distanceKm: Number(place.distanceKm.toFixed(2))
+                }
+            });
+        }
+
+        function setUserMarker(lat, lon, accuracy) {
+            if (state.userMarker) {
+                state.map.removeLayer(state.userMarker);
+            }
+
+            state.userMarker = L.marker([lat, lon], {
+                icon: L.divIcon({
+                    className: "user-pin",
+                    html: "<span></span>",
+                    iconSize: [32, 32],
+                    iconAnchor: [16, 30],
+                    popupAnchor: [0, -28]
+                })
+            }).bindPopup(`Your location<br>Accuracy: about ${accuracy || "unknown"} meters`);
+
+            state.userMarker.addTo(state.map);
+            state.map.setView([lat, lon], 11);
+        }
+
+        function updateConsentStatus() {
+            const icon = state.consent === "granted"
+                ? "shield-check"
+                : state.consent === "declined"
+                    ? "shield-off"
+                    : "shield-question";
+            const text = state.consent === "granted"
+                ? "Precise location allowed"
+                : state.consent === "declined"
+                    ? "Search-only mode"
+                    : "Location permission not decided";
+
+            els.consentStatus.innerHTML = `<i data-lucide="${icon}"></i><span>${text}</span>`;
+            refreshIcons();
+        }
+
+        function showMessage(tone, text) {
+            els.messageBox.dataset.tone = tone;
+            els.messageBox.classList.add("is-visible");
+            els.messageBox.innerHTML = `<i data-lucide="${toneIcon(tone)}"></i><span>${escapeHtml(text)}</span>`;
+            refreshIcons();
+        }
+
+        function toneIcon(tone) {
+            if (tone === "success") return "check-circle-2";
+            if (tone === "warning") return "alert-triangle";
+            if (tone === "error") return "x-circle";
+            return "info";
+        }
+
+        function setMapLabel(text) {
+            els.mapLabel.innerHTML = `<i data-lucide="navigation"></i><span>${escapeHtml(text)}</span>`;
+            refreshIcons();
+        }
+
+        function logEvent(type, details) {
+            const payload = {
+                type,
+                createdAt: new Date().toISOString(),
+                sessionId: state.sessionId,
+                consent: state.consent,
+                preciseLocation: getConsentedLocationPayload(),
+                details: details || {}
+            };
+
+            const logs = getLogs();
+            logs.push(payload);
+            localStorage.setItem(LOGS_KEY, JSON.stringify(logs.slice(-300)));
+            updateLogStatus();
+
+            if (!LOG_ENDPOINT) {
+                return;
+            }
+
+            const body = JSON.stringify(payload);
+
+            fetch(LOG_ENDPOINT, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body,
+                keepalive: true
+            }).then((response) => {
+                if (!response.ok) {
+                    throw new Error(`Log endpoint returned ${response.status}`);
+                }
+                state.lastServerLogStatus = "sent";
+                updateLogStatus();
+            }).catch((error) => {
+                state.lastServerLogStatus = "failed";
+                updateLogStatus();
+                console.warn("Log send failed", error);
+            });
+        }
+
+        function getConsentedLocationPayload() {
+            if (state.consent !== "granted" || !state.userLocation) {
+                return null;
+            }
+
+            return {
+                lat: Number(state.userLocation.lat.toFixed(7)),
+                lon: Number(state.userLocation.lon.toFixed(7)),
+                accuracyMeters: state.userLocation.accuracy,
+                address: state.userLocation.address || null
+            };
+        }
+
+        function sanitizeCenterForLog(center) {
+            if (!center) return null;
+            return {
+                lat: Number(center.lat.toFixed(5)),
+                lon: Number(center.lon.toFixed(5)),
+                label: center.label,
+                source: center.source
+            };
+        }
+
+        function getLogs() {
+            try {
+                return JSON.parse(localStorage.getItem(LOGS_KEY) || "[]");
+            } catch {
+                return [];
+            }
+        }
+
+        function updateLogStatus() {
+            const count = getLogs().length;
+            let endpointText = LOG_ENDPOINT ? "and queued for the configured endpoint" : "in this browser";
+
+            if (LOG_ENDPOINT && state.lastServerLogStatus === "sent") {
+                endpointText = "in this browser and latest log was sent to Supabase";
+            }
+
+            if (LOG_ENDPOINT && state.lastServerLogStatus === "failed") {
+                endpointText = "in this browser; latest Supabase send failed";
+            }
+
+            els.logStatus.textContent = `${count} research log${count === 1 ? "" : "s"} stored ${endpointText}.`;
+        }
+
+        function exportLogs() {
+            const logs = getLogs();
+            const blob = new Blob([JSON.stringify(logs, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `trailscope-logs-${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+        }
+
+        function clearLogs() {
+            localStorage.removeItem(LOGS_KEY);
+            updateLogStatus();
+            showMessage("success", "Local research logs cleared.");
+        }
+
+        function getSessionId() {
+            const existing = sessionStorage.getItem(SESSION_KEY);
+            if (existing) {
+                return existing;
+            }
+
+            const created = window.crypto && typeof window.crypto.randomUUID === "function"
+                ? window.crypto.randomUUID()
+                : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+            sessionStorage.setItem(SESSION_KEY, created);
+            return created;
+        }
+
+        function haversineKm(lat1, lon1, lat2, lon2) {
+            const toRad = (value) => value * Math.PI / 180;
+            const earthKm = 6371;
+            const dLat = toRad(lat2 - lat1);
+            const dLon = toRad(lon2 - lon1);
+            const a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            return earthKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function titleCase(value) {
+            return String(value)
+                .replace(/_/g, " ")
+                .replace(/\b\w/g, (letter) => letter.toUpperCase());
+        }
+
+        function cleanText(value) {
+            return String(value || "").replace(/\s+/g, " ").trim();
+        }
+
+        function escapeHtml(value) {
+            return String(value)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        function escapeAttribute(value) {
+            return escapeHtml(value).replace(/`/g, "&#096;");
+        }
+
+        function wait(ms) {
+            return new Promise((resolve) => setTimeout(resolve, ms));
+        }
+
+        function refreshIcons() {
+            if (window.lucide) {
+                window.lucide.createIcons({
+                    attrs: {
+                        "stroke-width": 2
+                    }
+                });
+            }
+        }
+    </script>
+</body>
+</html>
